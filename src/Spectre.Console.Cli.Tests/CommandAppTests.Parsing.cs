@@ -596,5 +596,174 @@ public sealed partial class CommandAppTests
             // Then
             result.Output.ShouldBe("VersionCommand ran, Version: 1.2.5");
         }
+
+        public sealed class StrictParsingMissingOptionValue
+        {
+            private sealed class OptionalNameSettings : CommandSettings
+            {
+                [CommandOption("--first")]
+                [DefaultValue("<first>")]
+                public string First { get; set; } = string.Empty;
+
+                [CommandOption("--last")]
+                [DefaultValue("<last>")]
+                public string Last { get; set; } = string.Empty;
+            }
+
+            private sealed class RequiredNameSettings : CommandSettings
+            {
+                [CommandOption("--first", isRequired: true)]
+                [DefaultValue("<first>")]
+                public string First { get; set; } = string.Empty;
+
+                [CommandOption("--last", isRequired: true)]
+                [DefaultValue("<last>")]
+                public string Last { get; set; } = string.Empty;
+            }
+
+            private class BranchWithDefaultSettings : CommandSettings
+            {
+                [CommandOption("--branch-opt")]
+                public string BranchOpt { get; set; } = string.Empty;
+            }
+
+            private sealed class DefaultChildSettings : BranchWithDefaultSettings
+            {
+                [CommandOption("--child-opt")]
+                public string ChildOpt { get; set; } = string.Empty;
+            }
+
+            [Theory]
+            [InlineData("first", new[] { "testcmd", "--first" })]
+            [InlineData("last", new[] { "testcmd", "--last" })]
+            [InlineData("first", new[] { "testcmd", "--first", "--last", "doe" })]
+            [InlineData("last", new[] { "testcmd", "--first", "john", "--last" })]
+            [InlineData("first", new[] { "testcmd", "--last", "doe", "--first" })]
+            public void Should_Report_Missing_Value_For_Optional_String_Options_In_Strict_Mode(string optionName, string[] args)
+            {
+                // Given
+                var app = new CommandAppTester();
+                app.Configure(config =>
+                {
+                    config.Settings.StrictParsing = true;
+                    config.PropagateExceptions();
+                    config.AddCommand<GenericCommand<OptionalNameSettings>>("testcmd");
+                });
+
+                // When
+                var exception = Record.Exception(() => app.Run(args));
+
+                // Then
+                exception.ShouldBeOfType<CommandParseException>().And(ex =>
+                {
+                    ex.Message.ShouldBe($"Option '{optionName}' is defined but no value has been provided.");
+                });
+            }
+
+            [Theory]
+            [InlineData("first", new[] { "testcmd", "--first", "--last", "doe" })]
+            [InlineData("last", new[] { "testcmd", "--first", "john", "--last" })]
+            [InlineData("first", new[] { "testcmd", "--last", "doe", "--first" })]
+            public void Should_Report_Missing_Value_For_Required_String_Options_In_Strict_Mode(string optionName, string[] args)
+            {
+                // Given
+                var app = new CommandAppTester();
+                app.Configure(config =>
+                {
+                    config.Settings.StrictParsing = true;
+                    config.PropagateExceptions();
+                    config.AddCommand<GenericCommand<RequiredNameSettings>>("testcmd");
+                });
+
+                // When
+                var exception = Record.Exception(() => app.Run(args));
+
+                // Then
+                exception.ShouldBeOfType<CommandParseException>().And(ex =>
+                {
+                    ex.Message.ShouldBe($"Option '{optionName}' is defined but no value has been provided.");
+                });
+            }
+
+            [Theory]
+            [InlineData("first", new[] { "--first" })]
+            [InlineData("first", new[] { "--first", "--last", "doe" })]
+            public void Should_Report_Missing_Value_For_Root_Default_Command_In_Strict_Mode(string optionName, string[] args)
+            {
+                // Given
+                var app = new CommandAppTester();
+                app.SetDefaultCommand<GenericCommand<OptionalNameSettings>>();
+                app.Configure(config =>
+                {
+                    config.Settings.StrictParsing = true;
+                    config.PropagateExceptions();
+                });
+
+                // When
+                var exception = Record.Exception(() => app.Run(args));
+
+                // Then
+                exception.ShouldBeOfType<CommandParseException>().And(ex =>
+                {
+                    ex.Message.ShouldBe($"Option '{optionName}' is defined but no value has been provided.");
+                });
+            }
+
+            [Fact]
+            public void Should_Report_Missing_Value_For_Branch_Option_With_Default_Command_In_Strict_Mode()
+            {
+                // Given
+                var app = new CommandAppTester();
+                app.Configure(config =>
+                {
+                    config.Settings.StrictParsing = true;
+                    config.PropagateExceptions();
+                    config.AddBranch<BranchWithDefaultSettings>("branch", branch =>
+                    {
+                        branch.SetDefaultCommand<GenericCommand<DefaultChildSettings>>();
+                    });
+                });
+
+                // When
+                var exception = Record.Exception(() => app.Run("branch", "--branch-opt"));
+
+                // Then
+                exception.ShouldBeOfType<CommandParseException>().And(ex =>
+                {
+                    ex.Message.ShouldBe("Option 'branch-opt' is defined but no value has been provided.");
+                });
+            }
+
+            [Theory]
+            [InlineData(new[] { "animal", "4", "-a", "false", "--name", "Kitty", "--agility", "four" }, false)]
+            [InlineData(new[] { "animal", "4", "--name=Kitty", "--agility", "four" }, false)]
+            public void Should_Parse_Valid_Branch_And_Default_Command_Options_In_Strict_Mode(string[] args, bool expectedIsAlive)
+            {
+                // Given
+                var app = new CommandAppTester();
+                app.Configure(config =>
+                {
+                    config.Settings.StrictParsing = true;
+                    config.PropagateExceptions();
+                    config.AddBranch<AnimalSettings>("animal", animal =>
+                    {
+                        animal.SetDefaultCommand<CatCommand>();
+                    });
+                });
+
+                // When
+                var result = app.Run(args);
+
+                // Then
+                result.ExitCode.ShouldBe(0);
+                result.Settings.ShouldBeOfType<CatSettings>().And(cat =>
+                {
+                    cat.Legs.ShouldBe(4);
+                    cat.IsAlive.ShouldBe(expectedIsAlive);
+                    cat.Name.ShouldBe("Kitty");
+                    cat.Agility.ShouldBe(4);
+                });
+            }
+        }
     }
 }

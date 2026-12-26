@@ -154,6 +154,10 @@ internal class CommandTreeParser
                     // Command
                     ParseString(context, stream, node);
                     break;
+                case CommandTreeToken.Kind.DefaultCommand:
+                    // Default command
+                    ParseDefaultCommand(context, stream, node);
+                    break;
                 case CommandTreeToken.Kind.Remaining:
                     // Remaining
                     stream.Consume(CommandTreeToken.Kind.Remaining);
@@ -174,6 +178,25 @@ internal class CommandTreeParser
         }
 
         return node;
+    }
+
+    private void ParseDefaultCommand(
+        CommandTreeParserContext context,
+        CommandTreeTokenStream stream,
+        CommandTree node)
+    {
+        var token = stream.Consume(CommandTreeToken.Kind.DefaultCommand);
+        if (token == null)
+        {
+            throw new CommandRuntimeException("Could not consume token when parsing default command.");
+        }
+
+        if (context.State != State.Normal || node.Command.DefaultCommand == null)
+        {
+            throw CommandParseException.UnknownCommand(_configuration, node, context.Arguments, token);
+        }
+
+        node.Next = ParseCommandParameters(context, node.Command.DefaultCommand, node, stream);
     }
 
     private void ParseString(
