@@ -315,4 +315,17 @@ public class CommandTreeTokenizerTests
             ex.Message.ShouldBe("Option does not have a name.");
         });
     }
+
+    [Fact]
+    public void Should_Preserve_Raw_Remaining_Arguments_Without_Option_Validation()
+    {
+        // Given
+        var args = new[] { "cmd", "--", "-do-something", "--123", "-123", "-foo bar", "--foo=" };
+
+        // When
+        var result = CommandTreeTokenizer.Tokenize(args);
+
+        // Then
+        result.Remaining.ShouldBe(new[] { "-do-something", "--123", "-123", "-foo bar", "--foo=" });
+    }
 }
