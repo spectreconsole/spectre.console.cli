@@ -12,6 +12,6 @@ This project is supported by the [.NET Foundation](https://dotnetfoundation.org)
 
 ## License
 
-Copyright © Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi, Frank Ray
+Copyright © Patrik Svensson, Phil Scott, Nils Andresen, Cédric Luthi
 
 `Spectre.Console.Cli` is provided as-is under the MIT license. For more information see LICENSE.
