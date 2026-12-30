@@ -166,15 +166,34 @@ internal sealed class CommandExecutor
         {
             // The parsing exception might be resolved by adding in the default command,
             // but we can't know for sure. Take a brute force approach and try this for
-            // every position between the arguments.
-            for (var i = 0; i < args.Count; i++)
+            // every position between the tokens.
+            var tokenizerResult = CommandTreeTokenizer.Tokenize(args);
+            for (var i = 0; i < tokenizerResult.Tokens.Count; i++)
             {
-                var argsWithDefaultCommand = new List<string>(args);
-                argsWithDefaultCommand.Insert(args.Count - i, "__default_command");
+                var insertIndex = tokenizerResult.Tokens.Count - i;
+                if (insertIndex < tokenizerResult.Tokens.Count && tokenizerResult.Tokens[insertIndex].HadSeparator)
+                {
+                    continue;
+                }
+
+                var tokensWithDefaultCommand = new List<CommandTreeToken>(tokenizerResult.Tokens);
+                tokensWithDefaultCommand.Insert(
+                    insertIndex,
+                    new CommandTreeToken(
+                        CommandTreeToken.Kind.DefaultCommand,
+                        0,
+                        CliConstants.DefaultCommandName,
+                        CliConstants.DefaultCommandName));
 
                 try
                 {
-                    (parsedResult, _) = InternalParseCommandLineArguments(model, settings, argsWithDefaultCommand);
+                    parsedResult = InternalParseCommandLineArguments(
+                        model,
+                        settings,
+                        args,
+                        new CommandTreeTokenizerResult(
+                            new CommandTreeTokenStream(tokensWithDefaultCommand),
+                            tokenizerResult.Remaining));
                     break;
                 }
                 catch (CommandParseException)
@@ -210,13 +229,22 @@ internal sealed class CommandExecutor
     /// <returns>The parser and tokenizer results as a tuple.</returns>
     private (CommandTreeParserResult ParserResult, CommandTreeTokenizerResult TokenizerResult) InternalParseCommandLineArguments(CommandModel model, CommandAppSettings settings, IReadOnlyList<string> args)
     {
+        var tokenizerResult = CommandTreeTokenizer.Tokenize(args);
+        var parsedResult = InternalParseCommandLineArguments(model, settings, args, tokenizerResult);
+
+        return (parsedResult, tokenizerResult);
+    }
+
+    private CommandTreeParserResult InternalParseCommandLineArguments(
+        CommandModel model,
+        CommandAppSettings settings,
+        IReadOnlyList<string> args,
+        CommandTreeTokenizerResult tokenizerResult)
+    {
         var parser = new CommandTreeParser(model, settings.CaseSensitivity, settings.ParsingMode, settings.ConvertFlagsToRemainingArguments);
 
         var parserContext = new CommandTreeParserContext(args, settings.ParsingMode);
-        var tokenizerResult = CommandTreeTokenizer.Tokenize(args);
-        var parsedResult = parser.Parse(parserContext, tokenizerResult);
-
-        return (parsedResult, tokenizerResult);
+        return parser.Parse(parserContext, tokenizerResult);
     }
 
     private static async Task<int> ExecuteAsync(

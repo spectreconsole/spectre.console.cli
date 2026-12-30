@@ -19,6 +19,7 @@ internal sealed class CommandTreeToken
         LongOption,
         ShortOption,
         Remaining,
+        DefaultCommand,
     }
 
     public CommandTreeToken(Kind kind, int position, string value, string representation)
