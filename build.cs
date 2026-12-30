@@ -1,4 +1,4 @@
-#:sdk Cake.Sdk@6.3.0
+#:sdk Cake.Sdk@7.1.0
 
 var target = Argument("target", "Default");
 var configuration = Argument("configuration", "Release");
