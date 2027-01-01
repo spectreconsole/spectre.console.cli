@@ -41,4 +41,14 @@ internal sealed class CommandTreeTokenizerContext
             }
         }
     }
+
+    public void ResetRemaining(int count)
+    {
+        if (_remaining.Count > count)
+        {
+            _remaining.RemoveRange(count, _remaining.Count - count);
+        }
+
+        _builder.Clear();
+    }
 }

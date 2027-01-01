@@ -421,5 +421,95 @@ public sealed partial class CommandAppTests
 
             result.Context.Remaining.Raw.Count.ShouldBe(0); // nb. there are no "raw" remaining arguments on the command line
         }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Should_Not_Validate_Raw_Remaining_Arguments_After_Delimiter(bool strictParsing)
+        {
+            // Given
+            var app = new CommandAppTester();
+            app.Configure(config =>
+            {
+                config.Settings.StrictParsing = strictParsing;
+                config.PropagateExceptions();
+                config.AddBranch<AnimalSettings>("animal", animal =>
+                {
+                    animal.AddCommand<DogCommand>("dog");
+                });
+            });
+
+            // When
+            var result = app.Run(new[]
+            {
+                "animal", "4", "dog", "12", "--",
+                "-do-something",
+                "-outdated-command-from-a-legacy-app",
+                "-",
+                "--a",
+                "--123",
+                "--foo$bar",
+                "-- ",
+                "--foo=",
+                "-123",
+                "-foo bar",
+                "--",
+                "tail",
+            });
+
+            // Then
+            result.ExitCode.ShouldBe(0);
+            result.Context.ShouldNotBeNull();
+            result.Context.Remaining.Raw.ShouldBe(
+                new[]
+                {
+                    "-do-something",
+                    "-outdated-command-from-a-legacy-app",
+                    "-",
+                    "--a",
+                    "--123",
+                    "--foo$bar",
+                    "-- ",
+                    "--foo=",
+                    "-123",
+                    "-foo bar",
+                    "--",
+                    "tail",
+                });
+        }
+
+        [Fact]
+        public void Should_Still_Populate_Parsed_Remaining_Alongside_NonSpectre_Raw_Arguments()
+        {
+            // Given
+            var app = new CommandAppTester();
+            app.Configure(config =>
+            {
+                config.PropagateExceptions();
+                config.AddBranch<AnimalSettings>("animal", animal =>
+                {
+                    animal.AddCommand<DogCommand>("dog");
+                });
+            });
+
+            // When
+            var result = app.Run(new[]
+            {
+                "animal", "4", "dog", "12", "--",
+                "arg2", "-cd", "-outdated-command-from-a-legacy-app", "--foo", "bar",
+            });
+
+            // Then
+            result.ExitCode.ShouldBe(0);
+            result.Context.ShouldNotBeNull();
+            result.Context.Remaining.Raw.ShouldBe(
+                new[]
+                {
+                    "arg2", "-cd", "-outdated-command-from-a-legacy-app", "--foo", "bar",
+                });
+            result.Context.ShouldHaveRemainingArgument("-c", values: [null!]);
+            result.Context.ShouldHaveRemainingArgument("-d", values: [null!]);
+            result.Context.ShouldHaveRemainingArgument("--foo", values: ["bar"]);
+        }
     }
 }

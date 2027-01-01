@@ -40,9 +40,38 @@ internal static class CommandTreeTokenizer
             var start = position;
             var reader = new TextBuffer(previousReader, arg);
 
-            // Parse the token.
-            position = ParseToken(context, reader, position, start, tokens);
-            context.FlushRemaining();
+            if (context.Mode == Mode.Remaining)
+            {
+                var tokenCountBefore = tokens.Count;
+                var remainingCountBefore = context.Remaining.Count;
+                try
+                {
+                    // Best-effort tokenization for Remaining.Parsed while ensuring
+                    // invalid Spectre option syntax never fails raw pass-through args.
+                    position = ParseToken(context, reader, position, start, tokens);
+                }
+                catch (CommandParseException)
+                {
+                    if (tokens.Count > tokenCountBefore)
+                    {
+                        tokens.RemoveRange(tokenCountBefore, tokens.Count - tokenCountBefore);
+                    }
+
+                    tokens.Add(new CommandTreeToken(CommandTreeToken.Kind.String, start, arg, arg));
+                    position = start + arg.Length;
+                }
+
+                // Always preserve the exact unmodified raw argument after '--'.
+                context.ResetRemaining(remainingCountBefore);
+                context.AddRemaining(arg);
+                context.FlushRemaining();
+            }
+            else
+            {
+                // Parse the token.
+                position = ParseToken(context, reader, position, start, tokens);
+                context.FlushRemaining();
+            }
 
             previousReader = reader;
         }
